@@ -20,7 +20,7 @@
 
 ### 使用现成 EXE（Windows 10/11）
 
-1. 打开 [Releases](https://github.com/Lee2277-t/bank-statement-extractor/releases/latest)，下载发布包 `银行对账单自动识别工具.zip`。
+1. 打开 [Releases](https://github.com/Lee2277-t/bank-statement-extractor/releases/latest)，下载 Windows x64 发布包（文件名形如 `bank-statement-extractor-v1.0.0-windows-x64.zip`，校验和见同页的 `.sha256` 附件）。
 2. 解压后双击 `银行对账单自动识别工具.exe`，无需安装 Python。
 3. 把对账单文件夹或 PDF 拖进窗口，等待识别完成。
 4. 重点核对状态为「需核对」（黄色）或「失败」（红色）的行；可双击单元格修改，或使用批量改名。
