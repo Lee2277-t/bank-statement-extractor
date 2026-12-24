@@ -1,5 +1,7 @@
 # 银行对账单自动识别工具
 
+**中文** · [English](README.en.md)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Lee2277-t/bank-statement-extractor)](https://github.com/Lee2277-t/bank-statement-extractor/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)](https://github.com/Lee2277-t/bank-statement-extractor/releases/latest)
