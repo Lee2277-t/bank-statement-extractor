@@ -1,0 +1,9 @@
+# bank-statement-extractor
+
+> Offline Python tool that scans bank statement PDFs to extract account numbers, currency, and closing balances, exporting a confirmation-list workbook. Includes GUI (`gui.py`) and reusable core (`statement_core.py`).
+
+## Entrypoints
+
+- GUI: `python gui.py` (or `启动工具.bat` on Windows)
+- Core module: `statement_core.py`
+- Tests: `python -m pytest`
