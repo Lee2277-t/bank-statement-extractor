@@ -23,7 +23,7 @@ from openpyxl.utils import get_column_letter
 
 try:
     import pymupdf as fitz  # type: ignore
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     import fitz  # type: ignore
 
 
@@ -547,7 +547,7 @@ def _try_ocr_pdf_pages(path: str) -> Tuple[List[PageData], Optional[str]]:
     global _OCR_ENGINE
     try:
         from rapidocr_onnxruntime import RapidOCR  # type: ignore
-    except Exception:
+    except ImportError:
         return [], "未安装本地 OCR 组件"
 
     if _OCR_ENGINE is None:
@@ -1203,7 +1203,11 @@ def parse_statement_pdf(path: str, enable_ocr: bool = False) -> List[StatementRe
     total_chars = sum(len(c.text) for pg in pages for c in pg.lines)
     if total_chars < 30:
         if enable_ocr:
-            ocr_pages, ocr_err = _try_ocr_pdf_pages(str(p))
+            # Keep an OCR backend failure local to this PDF, just like a PDF read failure.
+            try:
+                ocr_pages, ocr_err = _try_ocr_pdf_pages(str(p))
+            except Exception as exc:
+                ocr_pages, ocr_err = [], f"OCR 执行失败：{exc}"
             if ocr_pages and sum(len(c.text) for pg in ocr_pages for c in pg.lines) >= 20:
                 pages = ocr_pages
                 used_ocr = True
@@ -1317,17 +1321,23 @@ def parse_statement_pdf(path: str, enable_ocr: bool = False) -> List[StatementRe
 def assign_index_numbers(records: Sequence[StatementRecord]) -> None:
     """按公司自动生成「公司简称-银行简称-序号」索引号（已有手动索引号则保留）。"""
     counters: Dict[str, int] = {}
+    used = {rec.index_no.strip() for rec in records if rec.index_no.strip()}
     for rec in records:
         if rec.index_no.strip():
             continue
         comp_key = rec.company or Path(rec.source_file).parent.name
-        counters[comp_key] = counters.get(comp_key, 0) + 1
-        seq = counters[comp_key]
+        seq = counters.get(comp_key, 0) + 1
         c_short = rec.company_short or extract_company_short(
             rec.company, fallback=Path(rec.source_file).parent.name
         )
         b_short = rec.bank_short or "银行"
-        rec.index_no = f"{c_short}-{b_short}-{seq}"
+        candidate = f"{c_short}-{b_short}-{seq}"
+        while candidate in used:
+            seq += 1
+            candidate = f"{c_short}-{b_short}-{seq}"
+        rec.index_no = candidate
+        counters[comp_key] = seq
+        used.add(candidate)
 
 
 def collect_pdf_files(paths: Sequence[str], recursive: bool = True) -> List[Path]:
@@ -1442,6 +1452,9 @@ def export_statements_to_excel(
         row_fill = warn_fill if rec.status == "需核对" else (fail_fill if rec.status == "失败" else None)
         for col_idx in range(1, len(headers) + 1):
             c = ws.cell(r_idx, col_idx)
+            # This workbook exports values, never formulas from statement text.
+            if c.data_type == "f":
+                c.data_type = "s"
             c.border = border
             if row_fill is not None:
                 c.fill = row_fill

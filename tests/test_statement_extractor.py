@@ -241,6 +241,34 @@ class TestStatementCoreUnits(unittest.TestCase):
         self.assertEqual(recs[2].index_no, "星河-江苏-2")
         self.assertEqual(recs[3].index_no, "示例甲-上海-1")
 
+    def test_generated_indices_reserve_existing_and_other_company_short_names(self):
+        records = [
+            sc.StatementRecord(source_file="a.pdf", company="A", company_short="甲", bank_short="示例行"),
+            sc.StatementRecord(source_file="b.pdf", company="B", company_short="甲", bank_short="示例行"),
+            sc.StatementRecord(source_file="c.pdf", company="A", company_short="甲", bank_short="示例行", index_no="甲-示例行-1"),
+        ]
+        sc.assign_index_numbers(records)
+        self.assertEqual([r.index_no for r in records], ["甲-示例行-2", "甲-示例行-3", "甲-示例行-1"])
+        sc.assign_index_numbers(records)
+        self.assertEqual([r.index_no for r in records], ["甲-示例行-2", "甲-示例行-3", "甲-示例行-1"])
+
+    def test_scan_continues_after_ocr_engine_error(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            for name in ("a.pdf", "b.pdf"):
+                with fitz.open() as doc:
+                    doc.new_page()
+                    doc.save(root / name)
+            attempts = [RuntimeError("synthetic OCR init failed"), ([], "synthetic no text")]
+            with mock.patch.object(sc, "_try_ocr_pdf_pages", side_effect=attempts) as ocr:
+                summary = sc.scan_statements([str(root)], enable_ocr=True)
+            self.assertEqual(ocr.call_count, 2)
+            self.assertEqual((summary.total_files, summary.total_records, summary.failed), (2, 2, 2))
+            self.assertIn("synthetic OCR init failed", summary.records[0].note_text)
+            self.assertIn("synthetic no text", summary.records[1].note_text)
+
     def test_corrupted_and_blank_pdf_graceful_failure(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
@@ -269,6 +297,22 @@ class TestStatementCoreUnits(unittest.TestCase):
 
 class TestExcelExportAndCrossToolInterop(unittest.TestCase):
     """Excel 导出样式校验 + 与《银行询证函批量生成工具》端到端互通测试。"""
+
+    def test_exported_text_is_not_an_excel_formula(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir) / "synthetic.xlsx"
+            record = sc.StatementRecord(source_file="=1+1.pdf", company="=1+1", closing_balance=42.50)
+            sc.export_statements_to_excel([record], str(out))
+            wb = openpyxl.load_workbook(out, data_only=False)
+            try:
+                ws = wb["发函整理"]
+                self.assertEqual(ws["A2"].value, "=1+1")
+                self.assertEqual(ws["A2"].data_type, "s")
+                self.assertEqual(ws["B2"].value, 42.5)
+                self.assertEqual(ws["B2"].data_type, "n")
+                self.assertEqual(ws["M2"].data_type, "s")
+            finally:
+                wb.close()
 
     def test_excel_export_structure_and_formatting(self):
         records = [
